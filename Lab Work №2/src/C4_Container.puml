@@ -1,0 +1,51 @@
+@startuml
+
+!include <C4/C4_Container.puml>
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контейнеров для веб-платформы проверок студенческих работ
+
+Person(admin, "Администратор системы")
+Person(teacher, "Преподаватель")
+Person(lead, "Ассистент-бригадир")
+Person(assistant, "Ассистент")
+
+System_Boundary(system, "[System] Веб-платформа проверки студенческих работ") {
+  Container(web, "[Container: SPA] Web-клиент", "React + TypeScript + Tailwind", "Единый пользовательский интерфейс системы с разделением ролей")
+  Container(api, "[Container: API] Backend API", "Node.js / NestJS", "Реализует основную бизнес-логику")
+  Container(realtime, "[Container: Service] Realtime Service", "WebSocket Server / Node.js + Socket.IO", "Обеспечивает синхронизацию рабочей области в реальном времени")
+  Container(worker, "[Container: Worker] Background Worker", "Python", "Асинхронно распаковывает архивы, шифрует/обезличивает работы, распределяет их для взаимной проверки, сводит рецензии")
+
+  ContainerQueue(redis, "[Container: Queue] Redis", "Redis", "Очереди фоновых задач, отложенные задания и координация Worker-а")
+
+  ContainerDb(db, "[Container: Database] Main Database", "PostgreSQL", "Хранит пользователей и их роли, курсы, группы, задания, наборы критериев, оценки, комментарии и статусы проверок")
+  ContainerDb(storage, "[Container: Object Storage] File Storage", "MinIO", "Хранит загруженные архивы работ, рецензии и эталонные работы")
+}
+
+System_Ext(forms, "Google Forms / Яндекс Формы", "Внешний сервис сбора рецензий")
+System_Ext(notification, "Email сервис", "Внешний сервис уведомлений")
+
+Rel(admin, web, "Работает с интерфейсом администратора", "HTTPS")
+Rel(teacher, web, "Работает с интерфейсом преподавателя", "HTTPS")
+Rel(lead, web, "Работает с расширенным интерфейсом ассистента", "HTTPS")
+Rel(assistant, web, "Работает с интерфейсом ассистента", "HTTPS")
+
+Rel(web, api, "Вызов API и получение данных", "HTTPS/REST")
+Rel(web, realtime, "Отправка и получение обновлений рабочей области", "WebSocket")
+
+Rel(realtime, api, "Передача команд изменения рабочей области", "Internal REST")
+
+Rel(api, db, "Чтение и запись основных сущностей данных", "SQL")
+Rel(api, redis, "Объявление фоновых задач", "Redis Protocol")
+Rel(api, storage, "Чтение и запись архивов студенческих работ", "HTTPS/S3 API")
+
+Rel(api, notification, "Отправка напоминаний о дедлайнах", "SMTP")
+Rel(api, forms, "Получение результатов заполнения форм рецензирования", "HTTPS/API")
+
+Rel(worker, redis, "Получение фоновых задач", "Redis Protocol")
+Rel(worker, db, "Запись матрицы распределения, итоговых оценок и флагов подозрения на списывание/ИИ", "SQL")
+Rel(worker, storage, "Чтение и хранение студенческих работ", "S3 API")
+
+@enduml

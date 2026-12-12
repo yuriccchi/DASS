@@ -1,0 +1,53 @@
+
+@startuml
+
+!include <C4/C4_Component.puml>
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов контейнера Background Worker
+
+ContainerQueue(redis, "[Container: Queue] Redis", "Redis", "Очереди фоновых задач")
+
+Container_Boundary(worker, "[Container: Worker] Background Worker") {
+
+    Component(jobConsumer, "[Component] Job Consumer", "Python / Redis Client", "Получение фоновых задач из очереди и запуск сценариев обработки, [FR-19–FR-22]")
+
+    Component(archiveService, "[Component] Archive Processing Service", "Python", "Распаковка, проверка структуры и подготовка архивов работ, [FR-19, FR-20, FR-22]")
+    Component(anonymizationService, "[Component] Anonymization Service", "Python", "Удаление идентификаторов авторства в содержимом и метаданных работ, [FR-19]")
+    Component(assignmentService, "[Component] Assignment Service", "Python", "Распределение работ между рецензентами [FR-19]")
+    Component(reviewImportService, "[Component] Peer Review Import Service", "Python", "Обработка архивов рецензий, сопоставление результатов и расчёт итоговых оценок, [FR-21, FR-22]")
+
+    Component(storageAdapter, "[Component] Object Storage Adapter", "S3 client", "Чтение исходных архивов и сохранение обработанных файлов, [FR-19, FR-20]")
+    Component(formsAdapter, "[Component] Forms Adapter", "HTTP client", "Получение ответов внешних форм рецензирования")
+
+    Component(repository, "[Component] Worker Repository", "SQLAlchemy", "Чтение студентов и сохранение назначений, оценок и статусов [FR-19–FR-22]")
+}
+
+ContainerDb(db, "[Container: Database] Main Database", "PostgreSQL", "Хранение учебных данных, матриц распределения и результатов рецензирования")
+ContainerDb(storage, "[Container: Object Storage] File Storage", "MinIO", "Хранение архивов студенческих работ")
+
+System_Ext(forms, "Google Forms / Яндекс Формы", "Внешний сервис сбора рецензий")
+
+Rel(redis, jobConsumer, "Передача фоновых задач", "Redis Protocol")
+
+Rel(jobConsumer, archiveService, "Запуск обработки архива работ", "in-process call")
+Rel(jobConsumer, reviewImportService, "Запуск обработки архива рецензий", "in-process call")
+
+Rel(archiveService, anonymizationService, "Передача работ для обезличивания", "in-process call")
+Rel(anonymizationService, assignmentService, "Передача обезличенных работ", "in-process call")
+
+Rel(archiveService, storageAdapter, "Чтение и запись архивов работ", "in-process call")
+Rel(assignmentService, repository, "Получение данных для распределения и формирования матрицы", "in-process call")
+
+Rel(reviewImportService, storageAdapter, "Чтение и запись архивов  рецензий", "in-process call")
+Rel(reviewImportService, repository, "Получение сведений о распределении и сохранение результатов", "in-process call")
+Rel(reviewImportService, formsAdapter, "Запрос результатов форм", "in-process call")
+
+Rel(formsAdapter, forms, "Получение рецензий", "HTTPS/API")
+Rel(storageAdapter, storage, "Чтение и запись файлов", "S3 API")
+
+Rel(repository, db, "Чтение и запись данных", "SQL")
+
+@enduml

@@ -1,0 +1,72 @@
+@startuml
+
+!include <C4/C4_Component.puml>
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов для контейнера Backend API
+
+Container(web, "[Container: SPA] Web Client", "React + TypeScript + Tailwind", "Пользовательский интерфейс системы")
+Container(realtime, "[Container: Service] Realtime Service", "WebSocket Server / Node.js + Socket.IO", "Обеспечивает синхронизацию рабочей области в реальном времени")
+
+Container_Boundary(api, "[Container: API] Backend API") {
+    Component(authController, "[Component] Auth Form", "NestJS Controller", "Вход, управление пользователями и роли, [FR-01]")
+    Component(academicController, "[Component] Academic Controller","NestJS Controller", "Управление курсами, группами, студентами, ассистентами, назначениями и заданиями, [FR-02–FR-09]")
+    Component(assessmentController, "[Component] Assessment Controller", "NestJS Controller", "Создание рабочих таблиц, организация сценариев оценивания и экспорт ведомости, [FR-10-FR-18]")
+    Component(peerController, "[Component] Peer Review Controller", "NestJS Controller", "Запуск взаимного рецензирования, [FR-19–FR-22]")
+
+    Component(authService, "[Component] Auth Service", "TypeScript service", "Аутентификация, управление учётными записями и их роялми, [FR-01]")
+    Component(academicService, "[Component] Academic Service", "TypeScript application service", "Управление учебной структурой и назначениями ассистентов, [FR-02-FR-09]")
+    Component(criteriaService, "[Component] Criteria Workflow Service", "TypeScript domain/application service", "Создание, согласование и утверждение версий критериев, [FR-11-FR-14]")
+    Component(gradingService, "[Component] Grading Service", "TypeScript domain/application service", "Валидация баллов, расчёт оценок и сохранение комментариев, [FR-10, FR-15-FR-18]")
+    Component(peerService, "[Component] Peer Review Service", "TypeScript application service", "Приём архивов, настройка взаимного рецензирования, [FR-19-FR-22]")
+
+    Component(repository, "[Component] Repository Layer", "TypeORM repositories", "Чтение и сохранение данных")
+
+    Component(jobPublisher, "[Component] Job Publisher", "BullMQ producer","Постановка фоновых задач обработки архивов, импорта рецензий, [FR-19-FR-22]")
+
+    Component(storageAdapter, "[Component] File Storage Adapter", "S3 client", "Доступ к архивам и эталонным работам, [FR-19-FR-22]")
+    Component(notificationAdapter, "[Component] Notification Adapter", "SMTP Client", "Отправка напоминаний и уведомлений пользователям")
+    Component(formsAdapter, "[Component] Forms Adapter", "API Client", "Получение результатов заполнения внешних форм рецензирования")
+}
+
+ContainerDb(db, "[Container: Database] PostgreSQL", "PostgreSQL", "Основное хранилище")
+ContainerQueue(redis, "[Container: Queue] Redis", "Redis", "Очереди фоновых задач")
+ContainerDb(storage, "[Container: Object Storage] File Storage", "MinIO", "Архив студенческих работ")
+
+System_Ext(forms, "Google Forms / Яндекс Формы", "Внешний сервис сбора рецензий")
+System_Ext(notification, "Email сервис", "Внешний сервис уведомлений")
+
+Rel(web, authController, "Аутентификация и учёт ролей", "HTTPS/REST")
+Rel(web, academicController, "Управление курсами, студентами, ассистентами и заданиями", "HTTPS/REST")
+Rel(web, assessmentController, "Управление таблицами, критериями и оценками", "HTTPS/REST")
+Rel(web, peerController, "Настройка взаимной проверки", "HTTPS/REST")
+
+Rel(web, realtime, "Изменение рабочей области", "WebSocket")
+Rel(realtime, assessmentController, "Передача изменений рабочей области", "Internal REST")
+
+Rel(authController, authService, "Запуск сценариев", "in-process call")
+Rel(academicController, academicService, "Запуск сценариев", "in-process call")
+Rel(assessmentController, criteriaService, "Управление критериями", "in-process call")
+Rel(assessmentController, gradingService, "Запуск оценивания", "in-process call")
+Rel(peerController, peerService, "Запуск взаимной проверки", "in-process call")
+
+Rel(authService, repository, "Чтение пользователей и ролей", "in-process call")
+Rel(academicService, repository, "Чтение и запись учебных данных", "in-process call")
+Rel(criteriaService, repository, "Чтение и запись версий критериев", "in-process call")
+Rel(gradingService, repository, "Сохранение оценок и комментариев", "in-process call")
+
+Rel(peerService, repository, "Сохранение настроек распределения", "in-process call")
+Rel(peerService, storageAdapter, "Работа с архивами работ", "in-process call")
+Rel(peerService, jobPublisher, "Постановка задач обработки", "in-process call")
+Rel(peerService, formsAdapter, "Запрос результатов рецензирования", "In-process call")
+
+Rel(formsAdapter, forms, "Получение результатов заполнения форм", "HTTPS/API")
+
+Rel(notificationAdapter, notification, "Отправление уведомлений", "SMTP")
+
+Rel(repository, db, "Чтение и запись данных", "SQL")
+Rel(jobPublisher, redis, "Добавление задач в очередь", "Redis protocol")
+Rel(storageAdapter, storage, "Чтение и запись файлов", "S3 API")
+
+@enduml
